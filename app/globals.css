@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #F5F3ED;
+  --foreground: #171717;
+  --electric-orange: #FF5A1F;
+  --muted-gray: #77766F;
+  --card: #FFFFFF;
+  --border: #E5E2DB;
+  --subtle: #ECE8DE;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  
+  html {
+    scroll-behavior: smooth;
+    background-color: #F5F3ED;
+    color: #171717;
+  }
+
+  body {
+    background-color: #F5F3ED;
+    color: #171717;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Boutique industrial grid & technical aesthetics */
+.technical-grid {
+  background-size: 32px 32px;
+  background-image: 
+    linear-gradient(to right, rgba(229, 226, 219, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(229, 226, 219, 0.45) 1px, transparent 1px);
+}
+
+.dense-grid {
+  background-size: 16px 16px;
+  background-image: 
+    linear-gradient(to right, rgba(229, 226, 219, 0.6) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(229, 226, 219, 0.6) 1px, transparent 1px);
+}
+
+/* Crop marks and registration cues for print feel */
+.crop-mark-tl {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 16px;
+  height: 16px;
+  border-top: 1.5px solid #FF5A1F;
+  border-left: 1.5px solid #FF5A1F;
+  pointer-events: none;
+}
+
+.crop-mark-br {
+  position: absolute;
+  bottom: -8px;
+  right: -8px;
+  width: 16px;
+  height: 16px;
+  border-bottom: 1.5px solid #FF5A1F;
+  border-right: 1.5px solid #FF5A1F;
+  pointer-events: none;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F5F3ED;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D9D5CC;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #77766F;
+}
