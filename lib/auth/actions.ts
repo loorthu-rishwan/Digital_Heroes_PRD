@@ -35,6 +35,16 @@ export async function signUpAction(formData: FormData): Promise<AuthActionResult
   }
 
   try {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    if (!supabaseUrl || supabaseUrl.includes('your-project-id') || supabaseUrl.includes('placeholder')) {
+      return {
+        success: false,
+        error: 'Database not connected: NEXT_PUBLIC_SUPABASE_URL is missing or still using a placeholder in Vercel. Please add your real Supabase credentials in Vercel Environment Variables and redeploy.',
+      };
+    }
+
     const supabase = await createClient();
 
     // 2. Register user with Supabase Auth
@@ -54,6 +64,12 @@ export async function signUpAction(formData: FormData): Promise<AuthActionResult
         return {
           success: false,
           error: 'An account with this email address already exists. Please sign in.',
+        };
+      }
+      if (authError.message.toLowerCase().includes('fetch failed')) {
+        return {
+          success: false,
+          error: 'Unable to reach your Supabase project (fetch failed). Please check your NEXT_PUBLIC_SUPABASE_URL in Vercel and ensure your Supabase project is active.',
         };
       }
       return { success: false, error: authError.message };
@@ -107,6 +123,14 @@ export async function signInAction(formData: FormData): Promise<AuthActionResult
   }
 
   try {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!supabaseUrl || supabaseUrl.includes('your-project-id') || supabaseUrl.includes('placeholder')) {
+      return {
+        success: false,
+        error: 'Database not connected: NEXT_PUBLIC_SUPABASE_URL is missing or still using a placeholder in Vercel. Please add your real Supabase credentials in Vercel Environment Variables and redeploy.',
+      };
+    }
+
     const supabase = await createClient();
 
     const { data, error } = await supabase.auth.signInWithPassword({
@@ -125,6 +149,12 @@ export async function signInAction(formData: FormData): Promise<AuthActionResult
         return {
           success: false,
           error: 'Your email address has not been confirmed yet. Please check your inbox.',
+        };
+      }
+      if (error.message.toLowerCase().includes('fetch failed')) {
+        return {
+          success: false,
+          error: 'Unable to reach your Supabase project (fetch failed). Please check your NEXT_PUBLIC_SUPABASE_URL in Vercel.',
         };
       }
       return { success: false, error: error.message };
