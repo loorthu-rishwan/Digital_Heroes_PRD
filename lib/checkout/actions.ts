@@ -108,12 +108,12 @@ export async function createOrderAction(
     }
 
     const { summary, verifiedItems } = validationResult;
-    const supabase = await createClient();
+    const adminClient = createAdminClient();
 
     // 4. Check idempotency if key provided
     const safeIdempotencyKey = idempotencyKey?.trim() || `order_idem_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
-    const { data: existingOrder } = await supabase
+    const { data: existingOrder } = await adminClient
       .from('orders')
       .select('id, order_number')
       .eq('idempotency_key', safeIdempotencyKey)
