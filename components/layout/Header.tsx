@@ -14,7 +14,7 @@ export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const pathname = usePathname();
-  const { totalUnits } = useCart();
+  const { itemCount } = useCart();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -113,12 +113,12 @@ export function Header() {
             <Link
               href="/cart"
               className="relative p-2 rounded text-studio-black hover:text-studio-orange hover:bg-studio-subtle transition-colors flex items-center justify-center"
-              aria-label={`Shopping cart with ${totalUnits} items`}
+              aria-label={`Shopping cart with ${itemCount} items`}
             >
               <ShoppingCart className="w-5 h-5" />
-              {totalUnits > 0 && (
+              {itemCount > 0 && (
                 <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-studio-orange text-[10px] font-mono font-bold text-white shadow-sm animate-in zoom-in-50 duration-200">
-                  {totalUnits > 99 ? '99+' : totalUnits}
+                  {itemCount > 99 ? '99+' : itemCount}
                 </span>
               )}
             </Link>
