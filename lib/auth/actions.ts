@@ -1,6 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { Database } from '@/types/database';
 import {
@@ -223,7 +224,26 @@ export async function requestPasswordResetAction(
 
   try {
     const supabase = await createClient();
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+    let siteUrl = 'http://localhost:3000';
+    try {
+      const headerList = await headers();
+      const host = headerList.get('x-forwarded-host') || headerList.get('host');
+      const proto = headerList.get('x-forwarded-proto') || 'https';
+      if (host) {
+        siteUrl = `${proto}://${host}`;
+      }
+    } catch {
+      // outside request context fallback
+    }
+    if (siteUrl === 'http://localhost:3000') {
+      if (process.env.NEXT_PUBLIC_SITE_URL && !process.env.NEXT_PUBLIC_SITE_URL.includes('localhost')) {
+        siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+      } else if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+        siteUrl = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+      } else if (process.env.VERCEL_URL) {
+        siteUrl = `https://${process.env.VERCEL_URL}`;
+      }
+    }
     const callbackUrl = `${siteUrl}/auth/callback?next=/reset-password`;
 
     const { error } = await supabase.auth.resetPasswordForEmail(

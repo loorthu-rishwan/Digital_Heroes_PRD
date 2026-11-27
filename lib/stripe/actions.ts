@@ -4,6 +4,7 @@ import { stripe, formatAmountForStripe } from './server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getCurrentUser } from '@/lib/auth/server';
+import { headers } from 'next/headers';
 import Stripe from 'stripe';
 
 export interface CreateCheckoutSessionResult {
@@ -76,7 +77,26 @@ export async function createStripeCheckoutSessionAction(
       };
     }
 
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+    let baseUrl = 'http://localhost:3000';
+    try {
+      const headerList = await headers();
+      const host = headerList.get('x-forwarded-host') || headerList.get('host');
+      const proto = headerList.get('x-forwarded-proto') || 'https';
+      if (host) {
+        baseUrl = `${proto}://${host}`;
+      }
+    } catch {
+      // outside request context fallback
+    }
+    if (baseUrl === 'http://localhost:3000') {
+      if (process.env.NEXT_PUBLIC_SITE_URL && !process.env.NEXT_PUBLIC_SITE_URL.includes('localhost')) {
+        baseUrl = process.env.NEXT_PUBLIC_SITE_URL;
+      } else if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+        baseUrl = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+      } else if (process.env.VERCEL_URL) {
+        baseUrl = `https://${process.env.VERCEL_URL}`;
+      }
+    }
     const currency = (order.currency || 'GBP').toLowerCase();
 
     // Prepare line items in integer minor currency units (pence)
@@ -183,7 +203,7 @@ export async function createStripeCheckoutSessionAction(
         errMsg.includes('api_key')
       ) {
         const mockSessionId = `cs_test_mock_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-        const mockUrl = `${baseUrl}/checkout/success?session_id=${mockSessionId}&order_id=${order.id}`;
+        const mockUrl = `/checkout/success?session_id=${mockSessionId}&order_id=${order.id}`;
 
         // Record initial pending payment
         await admin.from('payments').insert({
