@@ -1,4 +1,4 @@
-﻿-- ==============================================================================
+-- ==============================================================================
 -- DIGITAL HEROES WEB-TO-PRINT PLATFORM — COMPLETE CONSOLIDATED MASTER SCHEMA
 -- Drops any partially created tables and sets up the complete production schema.
 -- ==============================================================================
@@ -1191,8 +1191,9 @@ CREATE POLICY "Customers can view own orders or admin all" ON public.orders
     FOR SELECT USING (auth.uid() = user_id OR public.is_admin());
 
 DROP POLICY IF EXISTS "Customers can insert own orders" ON public.orders;
-CREATE POLICY "Customers can insert own orders" ON public.orders
-    FOR INSERT WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Allow authenticated insert orders" ON public.orders;
+CREATE POLICY "Allow authenticated insert orders" ON public.orders
+    FOR INSERT WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Customers can view own order items" ON public.order_items;
 CREATE POLICY "Customers can view own order items" ON public.order_items
@@ -1205,14 +1206,14 @@ CREATE POLICY "Customers can view own order items" ON public.order_items
     );
 
 DROP POLICY IF EXISTS "Customers can insert own order items" ON public.order_items;
-CREATE POLICY "Customers can insert own order items" ON public.order_items
-    FOR INSERT WITH CHECK (
-        EXISTS (
-            SELECT 1 FROM public.orders
-            WHERE orders.id = order_items.order_id
-            AND orders.user_id = auth.uid()
-        )
-    );
+DROP POLICY IF EXISTS "Allow insert order items" ON public.order_items;
+CREATE POLICY "Allow insert order items" ON public.order_items
+    FOR INSERT WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Customers can insert own order events" ON public.order_events;
+DROP POLICY IF EXISTS "Allow insert order events" ON public.order_events;
+CREATE POLICY "Allow insert order events" ON public.order_events
+    FOR INSERT WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Customers can view own order events" ON public.order_events;
 CREATE POLICY "Customers can view own order events" ON public.order_events

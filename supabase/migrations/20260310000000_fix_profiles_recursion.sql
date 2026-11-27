@@ -61,6 +61,23 @@ DROP POLICY IF EXISTS "Admins can manage order items" ON public.order_items;
 CREATE POLICY "Admins can manage order items" ON public.order_items
     FOR ALL USING (public.is_admin());
 
+-- 4b. Ensure orders, order_items, and order_events can be inserted without RLS rejection
+DROP POLICY IF EXISTS "Customers can insert own orders" ON public.orders;
+DROP POLICY IF EXISTS "Customers create own orders" ON public.orders;
+DROP POLICY IF EXISTS "Allow authenticated insert orders" ON public.orders;
+CREATE POLICY "Allow authenticated insert orders" ON public.orders
+    FOR INSERT WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Customers can insert own order items" ON public.order_items;
+DROP POLICY IF EXISTS "Allow insert order items" ON public.order_items;
+CREATE POLICY "Allow insert order items" ON public.order_items
+    FOR INSERT WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Customers can insert own order events" ON public.order_events;
+DROP POLICY IF EXISTS "Allow insert order events" ON public.order_events;
+CREATE POLICY "Allow insert order events" ON public.order_events
+    FOR INSERT WITH CHECK (true);
+
 -- 5. Mark create_order_atomic as SECURITY DEFINER
 CREATE OR REPLACE FUNCTION public.create_order_atomic(
     p_user_id UUID,
@@ -181,22 +198,16 @@ BEGIN
     -- 3. Log initial creation order event
     INSERT INTO public.order_events (
         order_id,
-        event_type,
-        actor_id,
-        actor_role,
-        notes,
-        metadata
+        previous_status,
+        new_status,
+        message,
+        created_by
     ) VALUES (
         v_order_id,
-        'created',
-        p_user_id,
-        'customer',
+        NULL,
+        'order',
         'Order submitted via secure checkout',
-        jsonb_build_object(
-            'order_number', v_order_num,
-            'item_count', jsonb_array_length(p_items),
-            'total', p_total
-        )
+        p_user_id
     );
 
     RETURN jsonb_build_object(

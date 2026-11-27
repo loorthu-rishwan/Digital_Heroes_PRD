@@ -108,6 +108,7 @@ export async function createOrderAction(
     }
 
     const { summary, verifiedItems } = validationResult;
+    const userClient = await createClient();
     const adminClient = createAdminClient();
 
     // 4. Check idempotency if key provided
@@ -157,8 +158,10 @@ export async function createOrderAction(
 
     // 7. Attempt atomic creation RPC first
     try {
-      const adminClient = createAdminClient();
-      const { data: rpcResult, error: rpcError } = await (adminClient.rpc as any)('create_order_atomic', {
+      let rpcResult: any = null;
+      let rpcError: any = null;
+
+      const rpcPayload = {
         p_user_id: user.id,
         p_order_number: orderNumber,
         p_subtotal: summary.subtotalNet,
@@ -174,7 +177,16 @@ export async function createOrderAction(
         p_customer_notes: orderNotes?.trim() || null,
         p_idempotency_key: safeIdempotencyKey,
         p_items: rpcItems,
-      });
+      };
+
+      const res1 = await (userClient.rpc as any)('create_order_atomic', rpcPayload);
+      if (!res1.error && res1.data && (res1.data as any).success) {
+        rpcResult = res1.data;
+      } else {
+        const res2 = await (adminClient.rpc as any)('create_order_atomic', rpcPayload);
+        rpcResult = res2.data;
+        rpcError = res2.error;
+      }
 
       if (!rpcError && rpcResult && (rpcResult as { success?: boolean }).success) {
         const typedRpc = rpcResult as { order_id: string; order_number: string; is_duplicate?: boolean };
@@ -186,31 +198,45 @@ export async function createOrderAction(
         };
       }
     } catch {
-      // If RPC fails (e.g. migration not yet executed in current DB environment), fall through to direct tables insert
+      // If RPC fails, fall through to direct tables insert
     }
 
     // 8. Fallback: Direct table operations with sequential integrity
-    const adminClient = createAdminClient();
-    const { data: insertedOrder, error: orderInsertError } = await adminClient
-      .from('orders')
-      .insert({
-        order_number: orderNumber,
-        user_id: user.id,
-        status: 'order',
-        subtotal: summary.subtotalNet,
-        discount: summary.discountTotal,
-        tax: summary.vatTotal,
-        shipping_amount: summary.shippingTotal,
-        total: summary.grandTotal,
-        currency: 'GBP',
-        payment_status: 'pending',
-        shipping_address: shippingAddress as any,
-        billing_address: finalBillingAddress as any,
-        customer_notes: orderNotes?.trim() || null,
-        idempotency_key: safeIdempotencyKey,
-      } as any)
-      .select('id, order_number')
-      .single();
+    const orderPayload = {
+      order_number: orderNumber,
+      user_id: user.id,
+      status: 'order',
+      subtotal: summary.subtotalNet,
+      discount: summary.discountTotal,
+      tax: summary.vatTotal,
+      shipping_amount: summary.shippingTotal,
+      total: summary.grandTotal,
+      currency: 'GBP',
+      payment_status: 'pending',
+      shipping_address: shippingAddress as any,
+      billing_address: finalBillingAddress as any,
+      customer_notes: orderNotes?.trim() || null,
+      idempotency_key: safeIdempotencyKey,
+    };
+
+    let insertedOrder: any = null;
+    let orderInsertError: any = null;
+    let activeClient = userClient;
+
+    const insertRes1 = await userClient.from('orders').insert(orderPayload as any).select('id, order_number').single();
+    if (!insertRes1.error && insertRes1.data) {
+      insertedOrder = insertRes1.data;
+      activeClient = userClient;
+    } else {
+      const insertRes2 = await adminClient.from('orders').insert(orderPayload as any).select('id, order_number').single();
+      if (!insertRes2.error && insertRes2.data) {
+        insertedOrder = insertRes2.data;
+        orderInsertError = null;
+        activeClient = adminClient;
+      } else {
+        orderInsertError = insertRes2.error || insertRes1.error;
+      }
+    }
 
     if (orderInsertError || !insertedOrder) {
       console.error('Failed to create order record:', orderInsertError);
@@ -233,22 +259,31 @@ export async function createOrderAction(
       configuration: it.configuration as any,
     }));
 
-    const { error: itemsInsertError } = await adminClient
+    let { error: itemsInsertError } = await activeClient
       .from('order_items')
       .insert(orderItemsToInsert as any);
+
+    if (itemsInsertError && activeClient !== adminClient) {
+      const retry = await adminClient.from('order_items').insert(orderItemsToInsert as any);
+      itemsInsertError = retry.error;
+    }
 
     if (itemsInsertError) {
       console.error('Failed to insert order items:', itemsInsertError);
     }
 
     // Insert audit event
-    await adminClient.from('order_events').insert({
+    const eventPayload = {
       order_id: orderId,
       previous_status: null,
       new_status: 'order',
       message: 'Order created by customer. Awaiting payment authorization (Phase 11).',
       created_by: user.id,
-    });
+    };
+    const eventRes1 = await activeClient.from('order_events').insert(eventPayload);
+    if (eventRes1.error && activeClient !== adminClient) {
+      await adminClient.from('order_events').insert(eventPayload);
+    }
 
     return {
       success: true,

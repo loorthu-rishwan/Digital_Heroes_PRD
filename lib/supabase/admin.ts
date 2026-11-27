@@ -7,13 +7,19 @@ import { Database } from '@/types/database';
  */
 export function createAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-project.supabase.co';
+  const rawKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const isRealServiceKey = Boolean(
+    rawKey &&
+    !rawKey.includes('placeholder') &&
+    rawKey.trim().length > 15
+  );
   const serviceRoleKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    (isRealServiceKey ? rawKey : null) ||
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     'placeholder-anon-key';
 
-  return createSupabaseClient<Database>(supabaseUrl, serviceRoleKey, {
+  return createSupabaseClient<Database>(supabaseUrl, serviceRoleKey!, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
