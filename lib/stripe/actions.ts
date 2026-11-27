@@ -2,6 +2,7 @@
 
 import { stripe, formatAmountForStripe } from './server';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { getCurrentUser } from '@/lib/auth/server';
 import Stripe from 'stripe';
 
@@ -36,10 +37,10 @@ export async function createStripeCheckoutSessionAction(
       return { success: false, error: 'Authentication required to initiate payment.' };
     }
 
-    const supabase = await createClient();
+    const admin = createAdminClient();
 
     // Fetch order
-    const { data: order, error: orderError } = await supabase
+    const { data: order, error: orderError } = await admin
       .from('orders')
       .select('*')
       .eq('id', orderId)
@@ -49,14 +50,14 @@ export async function createStripeCheckoutSessionAction(
       return { success: false, error: 'Order not found.' };
     }
 
-    const { data: orderItems } = await supabase
+    const { data: orderItems } = await admin
       .from('order_items')
       .select('*')
       .eq('order_id', order.id);
 
     // Security check: ensure order belongs to current user or user is admin
     if (order.user_id !== user.id) {
-      const { data: profile } = await supabase
+      const { data: profile } = await admin
         .from('profiles')
         .select('role')
         .eq('id', user.id)
@@ -185,7 +186,7 @@ export async function createStripeCheckoutSessionAction(
         const mockUrl = `${baseUrl}/checkout/success?session_id=${mockSessionId}&order_id=${order.id}`;
 
         // Record initial pending payment
-        await supabase.from('payments').insert({
+        await admin.from('payments').insert({
           order_id: order.id,
           provider: 'stripe',
           provider_session_id: mockSessionId,
@@ -213,7 +214,7 @@ export async function createStripeCheckoutSessionAction(
     }
 
     // Record initial pending payment in Supabase
-    await supabase.from('payments').insert({
+    await admin.from('payments').insert({
       order_id: order.id,
       provider: 'stripe',
       provider_session_id: session.id,

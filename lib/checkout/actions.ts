@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { getCurrentUser, getCurrentProfile } from '@/lib/auth/server';
 import { CheckoutFormData, CartItem, Address, CustomerInfo } from '@/types/orders';
 import { validateAndRecalculateCart } from '@/lib/cart/server-validation';
@@ -156,7 +157,8 @@ export async function createOrderAction(
 
     // 7. Attempt atomic creation RPC first
     try {
-      const { data: rpcResult, error: rpcError } = await supabase.rpc('create_order_atomic', {
+      const adminClient = createAdminClient();
+      const { data: rpcResult, error: rpcError } = await (adminClient.rpc as any)('create_order_atomic', {
         p_user_id: user.id,
         p_order_number: orderNumber,
         p_subtotal: summary.subtotalNet,
@@ -166,7 +168,7 @@ export async function createOrderAction(
         p_total: summary.grandTotal,
         p_currency: 'GBP',
         p_status: 'order',
-        p_payment_status: 'unpaid',
+        p_payment_status: 'pending',
         p_shipping_address: shippingAddress,
         p_billing_address: finalBillingAddress,
         p_customer_notes: orderNotes?.trim() || null,
@@ -188,7 +190,8 @@ export async function createOrderAction(
     }
 
     // 8. Fallback: Direct table operations with sequential integrity
-    const { data: insertedOrder, error: orderInsertError } = await supabase
+    const adminClient = createAdminClient();
+    const { data: insertedOrder, error: orderInsertError } = await adminClient
       .from('orders')
       .insert({
         order_number: orderNumber,
@@ -200,12 +203,12 @@ export async function createOrderAction(
         shipping_amount: summary.shippingTotal,
         total: summary.grandTotal,
         currency: 'GBP',
-        payment_status: 'unpaid',
-        shipping_address: shippingAddress as unknown as Record<string, unknown>,
-        billing_address: finalBillingAddress as unknown as Record<string, unknown>,
+        payment_status: 'pending',
+        shipping_address: shippingAddress as any,
+        billing_address: finalBillingAddress as any,
         customer_notes: orderNotes?.trim() || null,
         idempotency_key: safeIdempotencyKey,
-      })
+      } as any)
       .select('id, order_number')
       .single();
 
@@ -227,19 +230,19 @@ export async function createOrderAction(
       quantity: it.quantity,
       unit_price: it.unit_price,
       line_total: it.line_total,
-      configuration: it.configuration as unknown as Record<string, unknown>,
+      configuration: it.configuration as any,
     }));
 
-    const { error: itemsInsertError } = await supabase
+    const { error: itemsInsertError } = await adminClient
       .from('order_items')
-      .insert(orderItemsToInsert);
+      .insert(orderItemsToInsert as any);
 
     if (itemsInsertError) {
       console.error('Failed to insert order items:', itemsInsertError);
     }
 
     // Insert audit event
-    await supabase.from('order_events').insert({
+    await adminClient.from('order_events').insert({
       order_id: orderId,
       previous_status: null,
       new_status: 'order',

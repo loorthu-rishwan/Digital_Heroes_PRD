@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { Database, UserRole } from '@/types/database';
 import { Profile, CurrentUserSession } from '@/types/auth';
 
@@ -35,8 +36,8 @@ export async function getCurrentProfile(): Promise<Profile | null> {
     const user = await getCurrentUser();
     if (!user) return null;
 
-    const supabase = await createClient();
-    const { data: profile, error } = await supabase
+    const admin = createAdminClient();
+    const { data: profile, error } = await admin
       .from('profiles')
       .select('*')
       .eq('id', user.id)
@@ -54,7 +55,7 @@ export async function getCurrentProfile(): Promise<Profile | null> {
       role: 'customer',
     };
 
-    const { data: newProfile, error: insertError } = await supabase
+    const { data: newProfile, error: insertError } = await admin
       .from('profiles')
       .insert(fallbackProfile)
       .select('*')
