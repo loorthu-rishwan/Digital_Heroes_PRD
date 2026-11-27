@@ -82,13 +82,63 @@ export default async function CheckoutSuccessPage({ searchParams }: CheckoutSucc
     .limit(1)
     .maybeSingle();
 
-  const isPaid = order.payment_status === 'paid' || payment?.status === 'succeeded';
-
-  // Retrieve or create VAT invoice
   let invoiceDownloadUrl: string | undefined;
   let invoiceNumber: string | undefined;
 
-  if (isPaid) {
+  // If payment is not yet recorded as paid, synchronize it immediately:
+  // - Handles mock checkout sessions (cs_test_mock_...) seamlessly
+  // - Handles live Stripe sessions directly from Stripe API if webhooks have latency
+  if (order.payment_status !== 'paid' && payment?.status !== 'succeeded') {
+    const isMock =
+      session_id?.startsWith('cs_test_mock_') ||
+      Boolean(payment?.metadata && (payment.metadata as Record<string, unknown>).mock_session) ||
+      !process.env.STRIPE_SECRET_KEY ||
+      process.env.STRIPE_SECRET_KEY.includes('placeholder');
+
+    if (isMock) {
+      const { settleOrderPayment } = await import('@/lib/stripe/settle');
+      const settleResult = await settleOrderPayment({
+        orderId: order.id,
+        sessionId: session_id || payment?.provider_session_id || undefined,
+        amount: Number(order.total),
+        currency: order.currency || 'GBP',
+      });
+      if (settleResult.success) {
+        order.payment_status = 'paid';
+        if (settleResult.invoiceNumber) invoiceNumber = settleResult.invoiceNumber;
+        if (settleResult.downloadUrl) invoiceDownloadUrl = settleResult.downloadUrl;
+      }
+    } else if (session_id) {
+      try {
+        const { stripe } = await import('@/lib/stripe/server');
+        const stripeSession = await stripe.checkout.sessions.retrieve(session_id);
+        if (stripeSession.payment_status === 'paid') {
+          const { settleOrderPayment } = await import('@/lib/stripe/settle');
+          const settleResult = await settleOrderPayment({
+            orderId: order.id,
+            sessionId: stripeSession.id,
+            paymentIntentId: (stripeSession.payment_intent as string) || null,
+            amount: stripeSession.amount_total ? stripeSession.amount_total / 100 : Number(order.total),
+            currency: (stripeSession.currency || 'GBP').toUpperCase(),
+            customerEmail: stripeSession.customer_details?.email || undefined,
+            customerName: stripeSession.customer_details?.name || undefined,
+          });
+          if (settleResult.success) {
+            order.payment_status = 'paid';
+            if (settleResult.invoiceNumber) invoiceNumber = settleResult.invoiceNumber;
+            if (settleResult.downloadUrl) invoiceDownloadUrl = settleResult.downloadUrl;
+          }
+        }
+      } catch (stripeErr) {
+        console.warn('Could not verify Stripe session synchronously:', stripeErr);
+      }
+    }
+  }
+
+  const isPaid = order.payment_status === 'paid' || payment?.status === 'succeeded';
+
+  // Retrieve or create VAT invoice if not already attached
+  if (isPaid && !invoiceNumber) {
     const { getOrCreateInvoiceForOrder } = await import('@/lib/invoices/server');
     const invoiceResult = await getOrCreateInvoiceForOrder(
       order.id,
@@ -178,6 +228,22 @@ export default async function CheckoutSuccessPage({ searchParams }: CheckoutSucc
               </span>
             </div>
           </div>
+
+          {/* Pending Status Refresh CTA */}
+          {!isPaid && (
+            <div className="py-4 text-center border-b border-studio-border bg-amber-50/50 rounded-lg my-4">
+              <p className="font-mono text-xs text-amber-800 mb-2">
+                Click below to finalize and synchronize this payment:
+              </p>
+              <a
+                href={`/checkout/success?session_id=${session_id || ''}&order_id=${order.id}`}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded transition-colors shadow-sm"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Confirm Payment Status</span>
+              </a>
+            </div>
+          )}
 
           {/* VAT Invoice Section */}
           {isPaid && (
